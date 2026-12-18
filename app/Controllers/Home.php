@@ -25,6 +25,15 @@ class Home extends BaseController
 
     public function index(): string
     {
+        if ($this->request->getGet('tampilan') !== 'klasik') {
+            try {
+                $id = (int) ($this->activeKejuaraan['id'] ?? 0);
+                $this->data['landingData'] = (new \App\Libraries\PublicLandingData())->forChampionship($id ?: null);
+                return view('home/neon', $this->data);
+            } catch (\Throwable $error) {
+                log_message('error', 'Landing page: {message}', ['message' => $error->getMessage()]);
+            }
+        }
         $kejuaraanId = $this->activeKejuaraan['id'] ?? null;
 
         // Ambil daftar atlet beserta lomba yang diikuti

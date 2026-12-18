@@ -140,9 +140,13 @@ class Atlet extends BaseController
     public function save(?int $id = null)
     {
         $rules = [
-            'nama'       => 'required|min_length[2]|max_length[150]',
-            'sekolah_id' => 'required',
-            'gender'     => 'required|in_list[L,P]',
+            'nama'         => 'required|min_length[2]|max_length[150]',
+            'nik'          => 'permit_empty|max_length[30]',
+            'sekolah_id'   => 'required',
+            'gender'       => 'required|in_list[L,P]',
+            'tempat_lahir' => 'permit_empty|max_length[100]',
+            'nama_ayah'    => 'permit_empty|max_length[150]',
+            'nama_ibu'     => 'permit_empty|max_length[150]',
         ];
 
         if (!$this->validate($rules)) {
@@ -170,13 +174,19 @@ class Atlet extends BaseController
             }
         }
 
+        $nikClean = preg_replace('/[^0-9]/', '', (string)($this->request->getPost('nik') ?? ''));
+
         $atletData = [
             'kejuaraan_id'     => $kejuaraanId,
             'sekolah_id'       => $sekolahId,
             'no_dada'          => trim($this->request->getPost('no_dada') ?? '') ?: null,
             'nama'             => trim($this->request->getPost('nama')),
+            'nik'              => $nikClean !== '' ? $nikClean : null,
             'gender'           => $this->request->getPost('gender'),
+            'tempat_lahir'     => trim($this->request->getPost('tempat_lahir') ?? '') ?: null,
             'tanggal_lahir'    => $tglLahir,
+            'nama_ayah'        => trim($this->request->getPost('nama_ayah') ?? '') ?: null,
+            'nama_ibu'         => trim($this->request->getPost('nama_ibu') ?? '') ?: null,
             'kelompok_umur_id' => $kuId,
             'catatan'          => $this->request->getPost('catatan'),
         ];
@@ -198,6 +208,7 @@ class Atlet extends BaseController
                 $safeName = 'akta_' . ($id ?: time()) . '_' . preg_replace('/[^a-zA-Z0-9_]/', '_', strtolower($atletData['nama'])) . '.' . $ext;
                 $fileAkta->move($storageDir, $safeName, true);
                 $atletData['akta_file'] = $safeName;
+                $atletData['akta_status'] = 'menunggu_verifikasi';
             }
         }
 

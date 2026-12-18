@@ -80,8 +80,15 @@
 <?php if (!empty($penyisihanEvent)): ?>
     <div class="alert alert-secondary py-2 px-3 mb-3 d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-2 border-0 shadow-sm" style="background: rgba(148, 163, 184, 0.15); border-left: 4px solid #38bdf8 !important;">
         <div>
-            <i class="bi bi-link-45deg text-info fs-5 me-1"></i>
-            Nomor lomba ini memiliki Babak Penyisihan: <strong>Acara #<?= $penyisihanEvent['nomor_acara'] ?> (<?= esc($penyisihanEvent['nama_acara']) ?>)</strong>.
+            <div class="d-flex align-items-center gap-2">
+                <i class="bi bi-link-45deg text-info fs-5 me-1"></i>
+                <span>Nomor lomba ini memiliki Babak Penyisihan: <strong>Acara #<?= $penyisihanEvent['nomor_acara'] ?> (<?= esc($penyisihanEvent['nama_acara']) ?>)</strong>.</span>
+            </div>
+            <?php if (!empty($event['catatan'])): ?>
+                <div class="small mt-1 text-info fw-semibold">
+                    <i class="bi bi-info-circle me-1"></i> <?= esc($event['catatan']) ?>
+                </div>
+            <?php endif; ?>
         </div>
         <div class="d-flex align-items-center gap-2 flex-wrap">
             <a href="<?= base_url('hasil/input/' . $penyisihanEvent['id']) ?>" class="btn btn-sm btn-outline-info">
@@ -100,25 +107,57 @@
     <?php if (!empty($finalEvent) && $finalPesertaCount > 0): ?>
         <div class="alert alert-warning py-3 px-4 mb-4 d-flex flex-column flex-md-row align-items-md-center justify-content-between gap-3 shadow-sm" style="border-left: 5px solid #f59e0b !important; border-radius: 4px; background: rgba(245, 158, 11, 0.15);">
             <div>
-                <div class="d-flex align-items-center gap-2 mb-1">
+                <div class="d-flex align-items-center gap-2 mb-1 flex-wrap">
                     <span class="badge bg-warning text-dark fw-bold"><i class="bi bi-check-circle-fill me-1"></i> FINAL SUDAH DIGENERATE</span>
                     <strong class="text-white">Babak Final (Acara #<?= $finalEvent['nomor_acara'] ?>) Berisi <?= $finalPesertaCount ?> Atlet</strong>
                 </div>
                 <p class="mb-0 text-muted small">
-                    Atlet tercepat telah diloloskan ke Babak Final. Jika ada <strong>salah klik</strong> atau <strong>salah input waktu</strong> pada penyisihan, silakan reset peserta babak final untuk mengosongkannya kembali (0 atlet).
+                    Finalis telah diloloskan. Jika ada <strong>salah klik</strong> atau <strong>salah input waktu</strong> pada penyisihan, silakan reset finalis atau loloskan ulang dengan memilih Versi 1 atau Versi 2.
+                    <?php if (!empty($finalEvent['catatan'])): ?>
+                        <br><span class="text-info fw-semibold"><i class="bi bi-info-circle me-1"></i><?= esc($finalEvent['catatan']) ?></span>
+                    <?php endif; ?>
                 </p>
             </div>
-            <div class="d-flex gap-2 flex-wrap">
+            <div class="d-flex gap-2 flex-wrap align-items-center">
                 <a href="<?= base_url('hasil/input/' . $finalEvent['id']) ?>" class="btn btn-info text-dark fw-bold text-nowrap d-inline-flex align-items-center gap-1 shadow-sm px-3">
                     <i class="bi bi-box-arrow-up-right"></i> Buka Acara Final #<?= $finalEvent['nomor_acara'] ?>
                 </a>
                 <a href="<?= base_url('hasil/reset-final/' . $event['id']) ?>" class="btn btn-danger fw-bold text-nowrap d-inline-flex align-items-center gap-2 shadow-sm px-3" onclick="return confirm('PERINGATAN:\nApakah Anda yakin ingin MERESET Babak Final (Acara #<?= $finalEvent['nomor_acara'] ?>)?\n\nPeserta babak final akan dikosongkan (0 atlet) agar Anda dapat memperbaiki nilai penyisihan ini lalu meloloskan ulang atlet yang benar.')">
                     <i class="bi bi-arrow-counterclockwise fs-5"></i>
-                    <span>Reset Final (Acara #<?= $finalEvent['nomor_acara'] ?>)</span>
+                    <span>Reset Final</span>
                 </a>
-                <a href="<?= base_url('hasil/qualify-to-final/' . $event['id']) ?>" class="btn btn-outline-warning fw-bold text-nowrap d-inline-flex align-items-center gap-1 shadow-sm px-3" onclick="return confirm('Perbarui/Loloskan ulang atlet ke Babak Final sekarang?')">
-                    <i class="bi bi-arrow-repeat"></i> Perbarui Final
-                </a>
+                
+                <!-- Dropdown Perbarui Final -->
+                <div class="btn-group shadow-sm">
+                    <button type="button" class="btn btn-outline-warning fw-bold text-nowrap d-inline-flex align-items-center gap-1 px-3" data-bs-toggle="modal" data-bs-target="#modalLolosFinal" title="Perbarui Final dengan Pilihan Versi">
+                        <i class="bi bi-arrow-repeat"></i> Perbarui Final
+                    </button>
+                    <button type="button" class="btn btn-outline-warning dropdown-toggle dropdown-toggle-split" data-bs-toggle="dropdown" aria-expanded="false">
+                        <span class="visually-hidden">Toggle Dropdown</span>
+                    </button>
+                    <ul class="dropdown-menu dropdown-menu-end shadow border-0" style="min-width: 300px;">
+                        <li><h6 class="dropdown-header text-uppercase fw-bold text-muted small">Pilih Versi Kualifikasi Ulang:</h6></li>
+                        <li>
+                            <a class="dropdown-item py-2" href="<?= base_url('hasil/qualify-to-final/' . $event['id'] . '?versi=1&quota=8') ?>" onclick="return confirm('Perbarui Finalis menggunakan VERSI 1?\n- Juara dari masing-masing Hit otomatis lolos\n- Sisa kuota diisi oleh catatan waktu tercepat dari semua Hit.')">
+                                <div class="fw-bold text-primary"><i class="bi bi-award-fill me-1 text-warning"></i> Versi 1: Juara Hit + Waktu Tercepat</div>
+                                <div class="small text-muted">Juara tiap seri lolos + sisa kuota waktu tercepat</div>
+                            </a>
+                        </li>
+                        <li><hr class="dropdown-divider my-1"></li>
+                        <li>
+                            <a class="dropdown-item py-2" href="<?= base_url('hasil/qualify-to-final/' . $event['id'] . '?versi=2&quota=8') ?>" onclick="return confirm('Perbarui Finalis menggunakan VERSI 2?\n- 8 Pelari tercepat murni dari seluruh Hit tanpa melihat juara hit.')">
+                                <div class="fw-bold text-success"><i class="bi bi-stopwatch-fill me-1 text-success"></i> Versi 2: Waktu Tercepat Murni</div>
+                                <div class="small text-muted">8 tercepat dari semua seri (tanpa lihat hit)</div>
+                            </a>
+                        </li>
+                        <li><hr class="dropdown-divider my-1"></li>
+                        <li>
+                            <a class="dropdown-item py-2 text-secondary" href="javascript:void(0)" data-bs-toggle="modal" data-bs-target="#modalLolosFinal">
+                                <i class="bi bi-gear-fill me-1"></i> Buka Pengaturan Versi & Kuota...
+                            </a>
+                        </li>
+                    </ul>
+                </div>
             </div>
         </div>
     <?php else: ?>
@@ -126,16 +165,44 @@
             <div>
                 <div class="d-flex align-items-center gap-2 mb-1">
                     <span class="badge bg-primary fw-bold">BABAK PENYISIHAN</span>
-                    <strong class="text-white">Kualifikasi ke Babak Final Otomatis</strong>
+                    <strong class="text-white">Kualifikasi ke Babak Final Otomatis (2 Versi)</strong>
                 </div>
                 <p class="mb-0 text-muted small">
-                    Setelah catatan waktu penyisihan diinput, Anda dapat langsung meloloskan 8 pelari tercepat ke <strong>Babak Final</strong>. Nomor lintasan 1 s/d 8 akan diatur secara otomatis sesuai unggulan atletik resmi.
+                    Setelah catatan waktu penyisihan diinput, Anda dapat meloloskan 8 pelari ke <strong>Babak Final</strong> menggunakan:
+                    <span class="text-white fw-bold">Versi 1</span> (Juara Hit + Waktu Tercepat) atau <span class="text-white fw-bold">Versi 2</span> (Waktu Tercepat Murni Semua Hit).
                 </p>
             </div>
-            <a href="<?= base_url('hasil/qualify-to-final/' . $event['id']) ?>" class="btn btn-primary fw-bold text-nowrap d-inline-flex align-items-center gap-2 shadow-sm px-3" onclick="return confirm('Loloskan 8 pelari tercepat dari babak penyisihan ini ke Babak Final? Nomor acara Final dan lintasan akan dibuatkan otomatis.')">
-                <i class="bi bi-lightning-charge-fill text-warning fs-5"></i>
-                <span>Loloskan 8 Terbaik ke Babak Final &rarr;</span>
-            </a>
+            <div class="btn-group shadow-sm">
+                <button type="button" class="btn btn-primary fw-bold text-nowrap d-inline-flex align-items-center gap-2 px-3" data-bs-toggle="modal" data-bs-target="#modalLolosFinal">
+                    <i class="bi bi-lightning-charge-fill text-warning fs-5"></i>
+                    <span>Loloskan ke Babak Final &rarr;</span>
+                </button>
+                <button type="button" class="btn btn-primary dropdown-toggle dropdown-toggle-split" data-bs-toggle="dropdown" aria-expanded="false">
+                    <span class="visually-hidden">Toggle Dropdown</span>
+                </button>
+                <ul class="dropdown-menu dropdown-menu-end shadow border-0" style="min-width: 320px;">
+                    <li><h6 class="dropdown-header text-uppercase fw-bold text-muted small">Pilih Versi Kualifikasi:</h6></li>
+                    <li>
+                        <a class="dropdown-item py-2" href="<?= base_url('hasil/qualify-to-final/' . $event['id'] . '?versi=1&quota=8') ?>" onclick="return confirm('Loloskan ke Final dengan VERSI 1?\n- Juara dari masing-masing Hit otomatis lolos\n- Sisa kuota diisi oleh catatan waktu tercepat dari semua Hit.')">
+                            <div class="fw-bold text-primary"><i class="bi bi-award-fill me-1 text-warning"></i> Versi 1: Juara Hit + Waktu Tercepat</div>
+                            <div class="small text-muted">Juara tiap hit lolos + sisa kuota waktu tercepat</div>
+                        </a>
+                    </li>
+                    <li><hr class="dropdown-divider my-1"></li>
+                    <li>
+                        <a class="dropdown-item py-2" href="<?= base_url('hasil/qualify-to-final/' . $event['id'] . '?versi=2&quota=8') ?>" onclick="return confirm('Loloskan ke Final dengan VERSI 2?\n- 8 Pelari tercepat murni dari seluruh Hit tanpa melihat juara hit.')">
+                            <div class="fw-bold text-success"><i class="bi bi-stopwatch-fill me-1 text-success"></i> Versi 2: Waktu Tercepat Murni</div>
+                            <div class="small text-muted">8 tercepat dari semua hit (tanpa lihat hit)</div>
+                        </a>
+                    </li>
+                    <li><hr class="dropdown-divider my-1"></li>
+                    <li>
+                        <a class="dropdown-item py-2 text-secondary" href="javascript:void(0)" data-bs-toggle="modal" data-bs-target="#modalLolosFinal">
+                            <i class="bi bi-gear-fill me-1"></i> Buka Pengaturan Versi & Kuota...
+                        </a>
+                    </li>
+                </ul>
+            </div>
         </div>
     <?php endif; ?>
 <?php endif; ?>
@@ -1530,4 +1597,146 @@ $(document).ready(function () {
     });
 });
 </script>
+
+<?php if (strcasecmp($event['babak'] ?? '', 'Penyisihan') === 0): ?>
+<!-- Modal Pilih Versi Loloskan ke Babak Final -->
+<div class="modal fade" id="modalLolosFinal" tabindex="-1" aria-labelledby="modalLolosFinalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-lg">
+        <div class="modal-content shadow-lg border-0" style="background: var(--bg-card, #ffffff); color: var(--text-color, #1e293b);">
+            <form action="<?= base_url('hasil/qualify-to-final/' . $event['id']) ?>" method="post">
+                <?= csrf_field() ?>
+                <div class="modal-header border-bottom border-secondary border-opacity-25 pb-3">
+                    <div class="d-flex align-items-center gap-2">
+                        <div class="p-2 bg-primary bg-opacity-10 text-primary rounded-3">
+                            <i class="bi bi-lightning-charge-fill fs-4 text-warning"></i>
+                        </div>
+                        <div>
+                            <h5 class="modal-title fw-bold mb-0" id="modalLolosFinalLabel">Kualifikasi Atlet ke Babak Final</h5>
+                            <div class="small text-muted">Acara #<?= esc($event['nomor_acara']) ?> &mdash; <?= esc($event['nama_acara']) ?></div>
+                        </div>
+                    </div>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body p-4">
+                    <!-- Info Alert -->
+                    <div class="alert alert-secondary py-2 px-3 mb-3 d-flex align-items-center gap-2 border-0" style="background: rgba(148, 163, 184, 0.15);">
+                        <i class="bi bi-info-circle-fill text-primary fs-5"></i>
+                        <div class="small">
+                            Terdeteksi <strong><?= $heatsCount ?? 1 ?> Hit</strong> pada babak penyisihan ini. Silakan tentukan sistem kualifikasi yang diinginkan:
+                        </div>
+                    </div>
+
+                    <!-- Pilihan Versi Kualifikasi -->
+                    <div class="mb-4">
+                        <label class="form-label fw-bold text-uppercase small text-muted mb-2">Pilih Versi Kualifikasi:</label>
+                        
+                        <!-- Versi 1 Card -->
+                        <div class="card p-3 mb-3 border-2 border-primary bg-primary bg-opacity-10 version-card" id="cardVersi1" style="cursor: pointer;" onclick="selectVersion('1')">
+                            <div class="form-check d-flex align-items-start gap-3">
+                                <input class="form-check-input mt-1 fs-5" type="radio" name="versi" id="versi1" value="1" checked onchange="updateVersionCard()">
+                                <div class="w-100">
+                                    <div class="d-flex align-items-center gap-2 mb-1 flex-wrap">
+                                        <label class="form-check-label fw-bold fs-6 text-primary cursor-pointer mb-0" for="versi1">
+                                            <i class="bi bi-award-fill me-1 text-warning"></i> Versi 1: Juara Hit + Waktu Tercepat Sisa
+                                        </label>
+                                        <span class="badge bg-primary">Standar PASI</span>
+                                    </div>
+                                    <div class="small mb-2" style="color: var(--bs-body-color);">
+                                        <strong>1. Juara masing-masing Hit (waktu tercepat dalam 1 Hit) otomatis lolos ke Final.</strong><br>
+                                        <strong>2. Sisa kuota diisi oleh atlet dengan catatan waktu tercepat dari semua Hit.</strong>
+                                    </div>
+                                    <div class="p-2 rounded bg-body-tertiary small text-muted border border-secondary border-opacity-25">
+                                        <i class="bi bi-check2-circle text-success me-1"></i>
+                                        <em>Aturan:</em> Walaupun pelari peringkat 2 di Hit 1 lebih cepat dari Juara Hit 2, peringkat 2 tersebut tidak dihitung juara hit. Juara hit adalah waktu tercepat dalam masing-masing hit.
+                                        <?php if (($heatsCount ?? 1) > 1): ?>
+                                            <div class="mt-1 fw-bold text-primary">
+                                                &rarr; Simulasi (Kuota 8): <?= min($heatsCount, 8) ?> Juara Hit (Hit 1 s/d <?= $heatsCount ?>) + <?= max(0, 8 - $heatsCount) ?> Waktu Tercepat Sisa.
+                                            </div>
+                                        <?php endif; ?>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Versi 2 Card -->
+                        <div class="card p-3 border-2 border-secondary border-opacity-25 bg-body-tertiary version-card" id="cardVersi2" style="cursor: pointer;" onclick="selectVersion('2')">
+                            <div class="form-check d-flex align-items-start gap-3">
+                                <input class="form-check-input mt-1 fs-5" type="radio" name="versi" id="versi2" value="2" onchange="updateVersionCard()">
+                                <div class="w-100">
+                                    <div class="d-flex align-items-center gap-2 mb-1 flex-wrap">
+                                        <label class="form-check-label fw-bold fs-6 cursor-pointer mb-0" for="versi2">
+                                            <i class="bi bi-stopwatch-fill me-1 text-success"></i> Versi 2: Waktu Tercepat Murni (Semua Hit)
+                                        </label>
+                                    </div>
+                                    <div class="small mb-2" style="color: var(--bs-body-color);">
+                                        <strong>Mengambil atlet dengan catatan waktu tercepat murni dari seluruh Hit tanpa melihat status juara hit.</strong>
+                                    </div>
+                                    <div class="p-2 rounded bg-body-tertiary small text-muted border border-secondary border-opacity-25">
+                                        <i class="bi bi-check2-circle text-success me-1"></i>
+                                        <em>Aturan:</em> Semua atlet dari Hit 1, 2, dst digabung. Pelari tercepat peringkat 1 s/d kuota otomatis lolos ke Babak Final.
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Input Kuota Finalis -->
+                    <div class="mb-2">
+                        <label for="inputQuota" class="form-label fw-bold small text-uppercase text-muted">
+                            Jumlah Kuota Atlet Lolos ke Babak Final:
+                        </label>
+                        <div class="input-group" style="max-width: 220px;">
+                            <span class="input-group-text"><i class="bi bi-people-fill"></i></span>
+                            <input type="number" class="form-control fw-bold fs-5 text-center" id="inputQuota" name="quota" value="8" min="2" max="16" required>
+                            <span class="input-group-text">Atlet</span>
+                        </div>
+                        <div class="form-text small">
+                            Standar babak final lintasan lari adalah <strong>8 Lintasan</strong> (Lintasan terbaik 4, 3, 5, 2, 6, 7, 1, 8 diatur otomatis).
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer border-top border-secondary border-opacity-25 pt-3">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Batal</button>
+                    <button type="submit" class="btn btn-primary fw-bold px-4 shadow-sm d-inline-flex align-items-center gap-2">
+                        <i class="bi bi-lightning-charge-fill text-warning"></i>
+                        <span>Proses Loloskan ke Babak Final</span>
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<script>
+function selectVersion(v) {
+    const r1 = document.getElementById('versi1');
+    const r2 = document.getElementById('versi2');
+    if (!r1 || !r2) return;
+    if (v === '1') {
+        r1.checked = true;
+    } else {
+        r2.checked = true;
+    }
+    updateVersionCard();
+}
+
+function updateVersionCard() {
+    const r1 = document.getElementById('versi1');
+    const card1 = document.getElementById('cardVersi1');
+    const card2 = document.getElementById('cardVersi2');
+    if (!r1 || !card1 || !card2) return;
+    if (r1.checked) {
+        card1.classList.add('border-primary', 'bg-primary', 'bg-opacity-10');
+        card1.classList.remove('border-secondary', 'border-opacity-25', 'bg-body-tertiary');
+        card2.classList.remove('border-primary', 'bg-primary', 'bg-opacity-10');
+        card2.classList.add('border-secondary', 'border-opacity-25', 'bg-body-tertiary');
+    } else {
+        card2.classList.add('border-primary', 'bg-primary', 'bg-opacity-10');
+        card2.classList.remove('border-secondary', 'border-opacity-25', 'bg-body-tertiary');
+        card1.classList.remove('border-primary', 'bg-primary', 'bg-opacity-10');
+        card1.classList.add('border-secondary', 'border-opacity-25', 'bg-body-tertiary');
+    }
+}
+</script>
+<?php endif; ?>
 <?= $this->endSection() ?>

@@ -82,6 +82,14 @@ class Hasil extends BaseController
             }
         }
 
+        $uniqueHeats = [];
+        foreach ($pesertaList as $p) {
+            $h = (int)($p['heat'] ?? 1);
+            if ($h > 0) $uniqueHeats[$h] = true;
+        }
+        $heatsCount = count($uniqueHeats);
+        if ($heatsCount < 1) $heatsCount = 1;
+
         $this->data['title']             = "Input Hasil Acara {$event['nomor_acara']}: {$event['nama_acara']}";
         $this->data['event']             = $event;
         $this->data['pesertaList']       = $pesertaList;
@@ -89,6 +97,7 @@ class Hasil extends BaseController
         $this->data['penyisihanEvent']   = $penyisihanEvent;
         $this->data['finalEvent']        = $finalEvent;
         $this->data['finalPesertaCount'] = $finalPesertaCount;
+        $this->data['heatsCount']        = $heatsCount;
 
         return view('hasil/input', $this->data);
     }
@@ -255,6 +264,14 @@ class Hasil extends BaseController
 
     /**
      * Loloskan atlet terbaik dari Babak Penyisihan ke Babak Final secara otomatis
+     * Mendukung 2 Versi Kualifikasi:
+     * - Versi 1: Juara Hit + Waktu Tercepat Sisa (Q + q)
+     *   Juara dari masing-masing Hit otomatis lolos ke Final.
+     *   Sisa kuota (misal 8 - jumlah hit) diambil dari catatan waktu tercepat dari semua hit.
+     *   Meskipun pelari peringkat 2 di hit 1 lebih cepat dari juara hit 2, pelari tersebut
+     *   tidak dihitung juara hit, melainkan ikut seleksi waktu tercepat sisa.
+     * - Versi 2: Waktu Tercepat Keseluruhan (Murni Waktu)
+     *   Mengambil pelari tercepat murni dari seluruh hit tanpa memandang status juara hit.
      */
     public function qualifyToFinal(int $eventId)
     {
@@ -269,6 +286,12 @@ class Hasil extends BaseController
         $quota = (int)($this->request->getPost('quota') ?? $this->request->getGet('quota') ?? 8);
         if ($quota < 2) $quota = 8;
 
+        $versi = trim((string)($this->request->getPost('versi') ?? $this->request->getGet('versi') ?? $this->request->getPost('mode') ?? $this->request->getGet('mode') ?? '1'));
+        if (!in_array($versi, ['1', '2', 'juara_hit', 'waktu_murni', 'heat_winner', 'fastest'], true)) {
+            $versi = '1';
+        }
+        $isVersiJuaraHit = in_array($versi, ['1', 'juara_hit', 'heat_winner'], true);
+
         $satuan = $event['satuan_hasil'] ?? 'Waktu';
         $db = \Config\Database::connect();
 
@@ -280,7 +303,8 @@ class Hasil extends BaseController
             ->join('sekolah s', 's.id = a.sekolah_id', 'left')
             ->where('pe.event_id', $eventId)
             ->where('h.status_prestasi', 'Valid')
-            ->where('h.nilai_angka IS NOT NULL');
+            ->where('h.nilai_angka IS NOT NULL')
+            ->where('h.nilai_angka >', 0);
 
         if ($satuan === 'Waktu') {
             $builder->orderBy('h.nilai_angka', 'ASC');
@@ -294,10 +318,105 @@ class Hasil extends BaseController
             return redirect()->back()->with('error', 'Belum ada catatan waktu/prestasi valid pada babak penyisihan ini. Silakan input hasil peserta terlebih dahulu.');
         }
 
-        // Ambil atlet dengan catatan prestasi/waktu terbaik secara murni (tercepat dahulu)
-        // dari seluruh macam hit/penyisihan. Siapapun yang lebih cepat (contoh: pelari hit 5
-        // lebih cepat dari hit 1), dia langsung mendapatkan urutan unggulan pertama (Lintasan 4 dst).
-        $qualifiers = array_slice($allValid, 0, min($quota, count($allValid)));
+        $qualifiers = [];
+        $totalWinners = 0;
+        $totalSisa = 0;
+
+        if ($isVersiJuaraHit) {
+            // VERSI 1: Juara Hit + Waktu Tercepat Sisa (Q + q)
+            // Kelompokkan per nomor heat
+            $byHeat = [];
+            foreach ($allValid as $row) {
+                $h = (int)($row['heat'] ?? 1);
+                if ($h <= 0) $h = 1;
+                $byHeat[$h][] = $row;
+            }
+            ksort($byHeat);
+
+            $heatWinners = [];
+            $heatWinnerAtletIds = [];
+
+            // Pemenang waktu tercepat di masing-masing hit (Juara Hit)
+            foreach ($byHeat as $h => $runners) {
+                if (!empty($runners)) {
+                    // Karena runners sudah terurut sesuai nilai_angka (ASC untuk waktu),
+                    // runners[0] adalah catatan waktu tercepat di heat tersebut.
+                    $topTime = $runners[0]['nilai_angka'];
+                    foreach ($runners as $r) {
+                        if ($r['nilai_angka'] == $topTime) {
+                            $r['heat_source'] = $h;
+                            $r['is_heat_winner'] = true;
+                            $r['qualify_label'] = "Juara Hit {$h} (Q)";
+                            $heatWinners[] = $r;
+                            $heatWinnerAtletIds[$r['atlet_id']] = true;
+                        } else {
+                            break;
+                        }
+                    }
+                }
+            }
+
+            // Urutkan para Juara Hit berdasarkan waktu tercepat mereka (tercepat nomor 1, 2, dst)
+            usort($heatWinners, function ($a, $b) use ($satuan) {
+                if ($satuan === 'Waktu') {
+                    return ($a['nilai_angka'] <=> $b['nilai_angka']);
+                }
+                return ($b['nilai_angka'] <=> $a['nilai_angka']);
+            });
+
+            $totalWinners = count($heatWinners);
+
+            if ($totalWinners >= $quota) {
+                // Jika jumlah juara hit sudah melebihi/sama dengan kuota, ambil sejumlah kuota
+                $qualifiers = array_slice($heatWinners, 0, $quota);
+            } else {
+                // Semua Juara Hit lolos
+                $qualifiers = $heatWinners;
+                $deficit = $quota - $totalWinners;
+
+                // Kekurangan kuota diisi oleh catatan waktu tercepat dari semua hit (bukan juara hit)
+                $fastestRemaining = [];
+                foreach ($allValid as $row) {
+                    if (!isset($heatWinnerAtletIds[$row['atlet_id']])) {
+                        $h = (int)($row['heat'] ?? 1);
+                        $row['heat_source'] = $h;
+                        $row['is_heat_winner'] = false;
+                        $row['qualify_label'] = "Waktu Terbaik Sisa (q)";
+                        $fastestRemaining[] = $row;
+                    }
+                }
+
+                $additional = array_slice($fastestRemaining, 0, $deficit);
+                $qualifiers = array_merge($qualifiers, $additional);
+                $totalSisa = count($additional);
+            }
+        } else {
+            // VERSI 2: Waktu Tercepat Keseluruhan (Murni Waktu, tanpa melihat status Juara Hit)
+            $qualifiers = array_slice($allValid, 0, min($quota, count($allValid)));
+            foreach ($qualifiers as &$q) {
+                $q['heat_source'] = (int)($q['heat'] ?? 1);
+                $q['is_heat_winner'] = false;
+                $q['qualify_label'] = "Waktu Tercepat (Semua Hit)";
+            }
+            unset($q);
+        }
+
+        if (empty($qualifiers)) {
+            return redirect()->back()->with('error', 'Tidak ada atlet yang memenuhi syarat untuk diloloskan.');
+        }
+
+        // Urutkan seluruh finalis terpilih berdasarkan catatan waktu/prestasi terbaik
+        // agar pembagian lintasan unggulan (4, 3, 5, 2, 6, 7, 1, 8) mengikuti waktu tercepat finalis
+        usort($qualifiers, function ($a, $b) use ($satuan) {
+            if ($satuan === 'Waktu') {
+                return ($a['nilai_angka'] <=> $b['nilai_angka']);
+            }
+            return ($b['nilai_angka'] <=> $a['nilai_angka']);
+        });
+
+        $namaVersi = $isVersiJuaraHit
+            ? 'Versi 1: Juara Hit + Waktu Tercepat'
+            : 'Versi 2: Waktu Tercepat Murni (Semua Hit)';
 
         // Cek apakah sudah ada event babak Final untuk nomor lomba, KU, dan gender yang sama
         $finalEvent = $this->eventModel->where([
@@ -307,6 +426,8 @@ class Hasil extends BaseController
             'gender'           => $event['gender'],
             'babak'            => 'Final',
         ])->first();
+
+        $catatanFinal = "Babak Final ({$quota} Lintasan) kualifikasi dari Acara #{$event['nomor_acara']} [{$namaVersi}]";
 
         if (!$finalEvent) {
             // Cari nomor acara tertinggi
@@ -328,18 +449,19 @@ class Hasil extends BaseController
                 'babak'            => 'Final',
                 'jadwal_hari'      => $event['jadwal_hari'] ?: 'Sabtu',
                 'jadwal_waktu'     => 'Sore',
-                'status'           => 'Belum Mulai',
-                'catatan'          => "Babak Final (8 Lintasan) hasil kualifikasi dari Acara #{$event['nomor_acara']}",
+                'status'           => 'Belum Dimulai',
+                'catatan'          => $catatanFinal,
             ]);
         } else {
             $finalEventId = $finalEvent['id'];
+            $this->eventModel->update($finalEventId, ['catatan' => $catatanFinal]);
             // Kosongkan peserta final lama untuk regenerasi
             $this->pesertaModel->where('event_id', $finalEventId)->delete();
         }
 
-        // 4. Seeding lintasan atletik resmi untuk 8 pelari babak final:
-        // Urutan lintasan terbaik dari juara hit: 4, 3, 5, 2, 6, 7, 1, 8
-        $laneOrder = [4, 3, 5, 2, 6, 7, 1, 8];
+        // Seeding lintasan atletik resmi untuk pelari babak final:
+        // Urutan lintasan terbaik: 4, 3, 5, 2, 6, 7, 1, 8
+        $laneOrder = [4, 3, 5, 2, 6, 7, 1, 8, 9, 10, 11, 12];
 
         foreach ($qualifiers as $idx => $q) {
             $assignedLane = $laneOrder[$idx] ?? ($idx + 1);
@@ -348,7 +470,7 @@ class Hasil extends BaseController
                 'atlet_id' => $q['atlet_id'],
                 'heat'     => 1,
                 'lane'     => (string)$assignedLane,
-                'no_urut'  => $idx + 1,
+                'no_urut'  => $assignedLane,
             ]);
         }
 
@@ -359,8 +481,15 @@ class Hasil extends BaseController
         @unlink(FCPATH . 'downloads' . DIRECTORY_SEPARATOR . 'Buku_Acara_Kejurwil_Atletik.xlsx');
         @unlink(FCPATH . 'downloads' . DIRECTORY_SEPARATOR . 'Buku_Acara_Kejurkot_Atletik.xlsx');
 
+        $countQualifiers = count($qualifiers);
+        if ($isVersiJuaraHit) {
+            $msgDetail = "{$totalWinners} Juara Hit + {$totalSisa} Pelari waktu tercepat sisa";
+        } else {
+            $msgDetail = "{$countQualifiers} pelari tercepat murni dari seluruh Hit tanpa melihat hit";
+        }
+
         return redirect()->to(base_url('hasil/input/' . $finalEventId))
-            ->with('success', "Sukses! " . count($qualifiers) . " atlet terbaik dari Babak Penyisihan berhasil diloloskan ke Babak Final (Acara #{$finalEventId}). Lintasan telah diatur otomatis.");
+            ->with('success', "Sukses! {$countQualifiers} atlet berhasil diloloskan ke Babak Final (Acara #{$finalEventId}) menggunakan <strong>{$namaVersi}</strong> ({$msgDetail}). Nomor lintasan telah diatur otomatis.");
     }
 
     /**
